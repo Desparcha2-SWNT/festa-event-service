@@ -8,6 +8,9 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { jwtPrivateKeyPem } from '../fixtures/jwtKeys.js';
 
+// El 1 de enero del año siguiente: siempre dentro del tope de un año de anticipación (validation.js).
+const NEXT_YEAR = new Date().getUTCFullYear() + 1;
+
 const h = vi.hoisted(() => ({ query: vi.fn(), enqueue: vi.fn() }));
 
 vi.mock('../../src/db/pool.js', () => ({
@@ -34,8 +37,8 @@ const row = {
   description_ai_generated: false,
   category: 'musical',
   tags: [],
-  starts_at: new Date('2099-01-01T01:00:00Z'),
-  ends_at: new Date('2099-01-01T04:00:00Z'),
+  starts_at: new Date(`${NEXT_YEAR}-01-01T01:00:00Z`),
+  ends_at: new Date(`${NEXT_YEAR}-01-01T04:00:00Z`),
   venue_name: 'Café',
   venue_address: 'Cl. 11',
   lat: 4.6,
@@ -115,14 +118,14 @@ describe('PATCH /events/:id', () => {
   });
 
   it('cambiar la hora de inicio también publica event.rescheduled con la hora anterior', async () => {
-    const startsAt = '2099-01-01T02:00:00.000Z';
+    const startsAt = `${NEXT_YEAR}-01-01T02:00:00.000Z`;
     dbReturns(row, { starts_at: new Date(startsAt) });
     const res = await edit(OWNER_ID, { startsAt });
 
     expect(res.status).toBe(200);
     expect(routingKeys()).toEqual(['event.updated', 'event.rescheduled']);
     expect(h.enqueue.mock.calls[1][1].payload).toMatchObject({
-      previousStartsAt: '2099-01-01T01:00:00.000Z',
+      previousStartsAt: `${NEXT_YEAR}-01-01T01:00:00.000Z`,
       startsAt,
     });
   });
@@ -140,7 +143,7 @@ describe('PATCH /events/:id', () => {
   it('la misma hora escrita de otra forma no cuenta como reprogramación', async () => {
     dbReturns(row);
     h.query.mockResolvedValueOnce({ rows: [{ capacity: 40, sold_out_at: null, prev_sold_out_at: null }] });
-    const res = await edit(OWNER_ID, { startsAt: '2099-01-01T01:00:00Z', capacity: 40 });
+    const res = await edit(OWNER_ID, { startsAt: `${NEXT_YEAR}-01-01T01:00:00Z`, capacity: 40 });
 
     expect(res.status).toBe(200);
     expect(routingKeys()).toEqual(['event.updated']);
@@ -196,7 +199,7 @@ describe('PATCH /events/:id', () => {
 
   it('rechaza que el evento termine antes de empezar, combinando con lo guardado', async () => {
     h.query.mockResolvedValueOnce({ rows: [row] });
-    const res = await edit(OWNER_ID, { endsAt: '2099-01-01T00:30:00Z' });
+    const res = await edit(OWNER_ID, { endsAt: `${NEXT_YEAR}-01-01T00:30:00Z` });
 
     expect(res.status).toBe(400);
     expect(h.query).toHaveBeenCalledTimes(1);
@@ -256,7 +259,7 @@ describe.skipIf(!fs.existsSync(schemaFor('event.updated')))('los mensajes cumple
   const validator = (name) => ajv.compile(JSON.parse(fs.readFileSync(schemaFor(name), 'utf8')));
 
   const before = toApi(row);
-  const after = toApi({ ...row, starts_at: new Date('2099-01-01T02:00:00Z'), version: 2 });
+  const after = toApi({ ...row, starts_at: new Date(`${NEXT_YEAR}-01-01T02:00:00Z`), version: 2 });
 
   it('event.updated', () => {
     const validate = validator('event.updated');

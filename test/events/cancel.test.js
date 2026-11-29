@@ -8,6 +8,9 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { jwtPrivateKeyPem } from '../fixtures/jwtKeys.js';
 
+// El 1 de enero del año siguiente: siempre dentro del tope de un año de anticipación (validation.js).
+const NEXT_YEAR = new Date().getUTCFullYear() + 1;
+
 const h = vi.hoisted(() => ({ query: vi.fn(), enqueue: vi.fn() }));
 
 vi.mock('../../src/db/pool.js', () => ({
@@ -34,8 +37,8 @@ const row = {
   description_ai_generated: false,
   category: 'musical',
   tags: [],
-  starts_at: new Date('2099-01-01T01:00:00Z'),
-  ends_at: new Date('2099-01-01T04:00:00Z'),
+  starts_at: new Date(`${NEXT_YEAR}-01-01T01:00:00Z`),
+  ends_at: new Date(`${NEXT_YEAR}-01-01T04:00:00Z`),
   venue_name: 'Café',
   venue_address: 'Cl. 11',
   lat: 4.6,

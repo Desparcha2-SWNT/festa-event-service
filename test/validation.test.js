@@ -8,8 +8,8 @@ const base = {
   title: 'Noche de jazz',
   description: 'Una noche de jazz en vivo.',
   category: 'musical',
-  startsAt: '2099-11-07T01:00:00Z',
-  endsAt: '2099-11-07T04:00:00Z',
+  startsAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+  endsAt: new Date(Date.now() + 30 * 86_400_000 + 3 * 3600_000).toISOString(),
   venue: { name: 'Café Bohemio', address: 'Cl. 11 #3-45, Bogotá', location: { lat: 4.5981, lng: -74.0758 } },
   ticketed: true,
   priceCents: 2500000,
@@ -21,7 +21,7 @@ describe('createEventSchema', () => {
   });
 
   it('rechaza endsAt antes de startsAt', () => {
-    const result = createEventSchema.safeParse({ ...base, endsAt: '2099-11-06T00:00:00Z' });
+    const result = createEventSchema.safeParse({ ...base, endsAt: new Date(new Date(base.startsAt).getTime() - 3600_000).toISOString() });
     expect(result.success).toBe(false);
   });
 
@@ -64,4 +64,22 @@ describe('Parche en Vivo que ya terminó', () => {
     expect(result.success).toBe(false);
     expect(result.error.issues.map((i) => i.message)).toContain('el evento ya terminó');
   });
+
+  // Auditoría de seguridad (2026-11-28).
+  it.each(['javascript:alert(1)', 'data:image/png;base64,AAAA', 'http://img.example/x.png'])('rechaza la portada %s (solo https)', (url) => {
+    expect(createEventSchema.safeParse({ ...base, coverImageUrl: url }).success).toBe(false);
+  });
+
+  it('acepta una portada https', () => {
+    expect(createEventSchema.safeParse({ ...base, coverImageUrl: 'https://img.example/x.png' }).success).toBe(true);
+  });
+
+  it('rechaza un evento que dura más de 14 días o empieza a más de un año', () => {
+    const now = Date.now();
+    const at = (d) => new Date(now + d * 86_400_000).toISOString();
+    expect(createEventSchema.safeParse({ ...base, startsAt: at(1), endsAt: at(16) }).success).toBe(false);
+    expect(createEventSchema.safeParse({ ...base, startsAt: at(400), endsAt: at(400.1) }).success).toBe(false);
+    expect(createEventSchema.safeParse({ ...base, startsAt: at(1), endsAt: at(2) }).success).toBe(true);
+  });
 });
+

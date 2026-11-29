@@ -160,6 +160,12 @@ describe.skipIf(!DB || !hasContracts)('event-service con PostGIS', () => {
     expect(await outbox('event.sold_out')).toHaveLength(3);
   });
 
+  it('PATCH no deja bajar el cupo por debajo de los asistentes confirmados (auditoría 2026-11-28)', async () => {
+    const res = await auth(api().patch(`/events/${futbolId}`)).send({ capacity: 1 });
+    expect(res.status).toBe(409);
+    expect((await pool.query('SELECT capacity FROM events WHERE id = $1', [futbolId])).rows[0].capacity).toBe(2);
+  });
+
   it('PATCH revalida: no deja mover un evento al pasado ni alargar un parche a más de 8 h', async () => {
     const past = await auth(api().patch(`/events/${futbolId}`)).send({ startsAt: '2020-01-01T00:00:00Z', endsAt: '2020-01-01T02:00:00Z' });
     expect(past.status).toBe(400);
