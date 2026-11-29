@@ -266,8 +266,14 @@ export async function updateEvent(id, userId, changes, correlationId) {
     after.endsAt = new Date(after.endsAt).toISOString();
     // Se revalida el evento resultante con las reglas de creación (fin en el futuro; si es Parche en
     // Vivo, duración máxima y, si cambió el inicio, la ventana de 2 horas).
-    const invalid = scheduleError(after, { checkLiveStart: after.startsAt !== before.startsAt });
+    // El tope de duración y horizonte se exige si cambian las fechas: editar el título de un evento viejo sigue permitido.
+    const datesChanged = after.startsAt !== before.startsAt || after.endsAt !== before.endsAt;
+    const invalid = scheduleError(after, { checkLiveStart: after.startsAt !== before.startsAt, checkHorizon: datesChanged });
     if (invalid) return { outcome: 'invalid_dates', error: invalid };
+    // El cupo no baja de los asistentes ya confirmados: dejaría el evento sobrevendido sin aviso.
+    if (after.capacity !== null && after.capacity !== before.capacity && after.capacity < (current.attendee_count ?? 0)) {
+      return { outcome: 'capacity_below_attendees', error: `ya hay ${current.attendee_count} asistentes confirmados` };
+    }
 
     const updated = await client.query(
       `UPDATE events SET
