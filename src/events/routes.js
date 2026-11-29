@@ -134,6 +134,7 @@ const UPDATE_ERRORS = {
   forbidden: [403, 'solo quien creó el evento puede editarlo'],
   conflict: [409, 'el evento ya no se puede editar'],
   invalid_dates: [400, 'endsAt debe ser posterior a startsAt'],
+  capacity_below_attendees: [409, 'el cupo no puede ser menor que los asistentes confirmados'],
 };
 
 eventsRouter.patch('/:id', requireAuth, async (req, res, next) => {

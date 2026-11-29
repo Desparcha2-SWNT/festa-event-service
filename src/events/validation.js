@@ -5,6 +5,20 @@ const LIVE_MAX_DURATION_MS = 8 * 3600_000;
 // Se tolera un inicio unos minutos en el pasado (lo que tarda en llenarse el formulario).
 const LIVE_PAST_TOLERANCE_MS = 15 * 60_000;
 
+// Topes para que un evento no ocupe el mapa indefinidamente (auditoría de seguridad, 2026-11-28): antes un
+// evento podía durar 50 años y no expirar nunca.
+const MAX_DURATION_MS = 14 * 24 * 3600_000;
+const MAX_START_AHEAD_MS = 366 * 24 * 3600_000;
+
+/** Error de duración u horizonte (empieza a más de un año o dura más de 14 días), o null. */
+export function horizonError(e, now = Date.now()) {
+  const start = new Date(e.startsAt).getTime();
+  const end = new Date(e.endsAt).getTime();
+  if (start - now > MAX_START_AHEAD_MS) return 'el evento debe empezar dentro del próximo año';
+  if (end - start > MAX_DURATION_MS) return 'un evento dura máximo 14 días';
+  return null;
+}
+
 export function isWithinLiveWindow(startsAt, now = Date.now()) {
   const t = new Date(startsAt).getTime();
   return t >= now - LIVE_PAST_TOLERANCE_MS && t <= now + LIVE_WINDOW_MS;
@@ -16,14 +30,14 @@ export function isWithinLiveWindow(startsAt, now = Date.now()) {
  * en Vivo se exige solo si cambia startsAt: editar el título de un parche que ya empezó sigue permitido.
  * Devuelve el mensaje del primer error o null.
  */
-export function scheduleError(e, { checkLiveStart = true, now = Date.now() } = {}) {
+export function scheduleError(e, { checkLiveStart = true, checkHorizon = true, now = Date.now() } = {}) {
   const start = new Date(e.startsAt).getTime();
   const end = new Date(e.endsAt).getTime();
   if (end <= start) return 'endsAt debe ser posterior a startsAt';
   if (end <= now) return 'el evento ya terminó';
   if (e.isLive && checkLiveStart && !isWithinLiveWindow(e.startsAt, now)) return 'un Parche en Vivo debe empezar en menos de 2 horas';
   if (e.isLive && end - start > LIVE_MAX_DURATION_MS) return 'un Parche en Vivo dura máximo 8 horas';
-  return null;
+  return checkHorizon ? horizonError(e, now) : null;
 }
 
 const categorySchema = z.enum(['cultural', 'musical', 'deportivo', 'gastronomico']);
@@ -56,7 +70,8 @@ export const createEventSchema = z
     ticketed: z.boolean().optional().default(false),
     priceCents: z.number().int().min(0).optional().default(0),
     maxTicketsPerOrder: z.number().int().min(1).max(10).optional(),
-    coverImageUrl: z.url().nullable().optional(),
+    // Solo https: la app (y cualquier panel web futuro) carga esta URL; javascript:, data: o http no.
+    coverImageUrl: z.url({ protocol: /^https$/ }).nullable().optional(),
     // RF19: Parche en Vivo, plan improvisado que arranca en menos de 2 horas y expira solo al terminar.
     isLive: z.boolean().optional().default(false),
   })
@@ -84,6 +99,10 @@ export const createEventSchema = z
   // También para Parches en Vivo: el inicio tolera unos minutos en el pasado, el final no.
   .refine((e) => new Date(e.endsAt) > new Date(), {
     message: 'el evento ya terminó',
+    path: ['endsAt'],
+  })
+  .refine((e) => horizonError(e) === null, {
+    message: 'el evento debe empezar dentro del próximo año y durar máximo 14 días',
     path: ['endsAt'],
   })
   .refine((e) => e.ticketed || e.priceCents === 0, {
